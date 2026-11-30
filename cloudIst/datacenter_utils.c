@@ -9,6 +9,9 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <errno.h>
+#include <stdbool.h>
+#include <pthread.h>
+#include <math.h>
 
 VMType *VMType_exists(DataCenter *dc, const char* type_id){
 	for(size_t i = 0; i < dc->num_vm_types; i++){
@@ -38,12 +41,6 @@ static int reservation_exists(DataCenter *dc, const char* reservation_id){
 	return 0;
 }
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <stdbool.h>
-#include <pthread.h>
-#include <math.h>
 
 int reservation_validate(DataCenter *dc, Reservation *reservation) {
 	pthread_mutex_lock(&dc->lock);
