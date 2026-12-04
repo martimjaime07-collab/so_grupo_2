@@ -1,5 +1,5 @@
 #include "parser.h"
-
+#include <stdio.h> 
 #include <ctype.h>
 #include <math.h>
 #include <errno.h>
@@ -10,8 +10,7 @@
 #include <string.h>
 #include <stddef.h>
 
-#include "../common/constants.h"
-#include "datacenter.h"
+#include "constants.h"
 
 /**
  * Skip spaces until finding a non-space character.
@@ -244,14 +243,16 @@ static Command char_to_command(char ch){
       return CMD_LIST;
     case 'H':
       return CMD_HELP;
+    case 'Q':
+      return CMD_DISCONNECT;
     default:
-      datacenter_printf("%c\n", ch);
+      fprintf(stderr, "%c\n", ch);
       return CMD_INVALID;
   }
 }
 
 static int command_has_arguments(Command command){
-  return command != CMD_LIST && command != CMD_HELP;
+  return command != CMD_LIST && command != CMD_HELP && command != CMD_DISCONNECT;
 }
 
 /**
