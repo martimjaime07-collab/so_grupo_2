@@ -13,7 +13,7 @@
 #include <dirent.h>
 #include <unistd.h>
 
-#include "parser.h"
+#include "../common/parser.h"
 
 
 static pthread_mutex_t print_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -433,6 +433,9 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
     }
 
     res->state = RES_STATE_RUNNING;
+    
+    clockid_t clockid = CLOCK_MONOTONIC;
+    clock_gettime(clockid, &res->start_time);
 
     pthread_mutex_unlock(&dc->lock);
 
