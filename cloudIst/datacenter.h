@@ -58,18 +58,18 @@ int datacenter_init(DataCenter *dc);
 void datacenter_destroy(DataCenter *dc);
 
 /**
- * Configures a given Data Center.
+ * Creates the Data Center's servers, each with the given resources,
+ * and stores the number of local machine cores available to CloudIST.
  *
- * @param dc Pointer to Datacenter being configured.
- * @param resources Pointer to resources of every PC on the Datacenter.
- * @param input_path VM and Reserve configuration file
- * @param num_workers Maximum number of config files processed concurrently.
+ * @param dc Pointer to the Data Center being configured.
+ * @param num_servers Number of servers to create.
+ * @param resources Pointer to the resources of each server.
  * @param local_cores Number of local machine cores selected for CloudIST.
  *
  * @return 0 on success.
  * @return 1 on error.
  */
-int datacenter_run(DataCenter *dc, size_t num_servers, Resources *resources, char * input_dir, size_t num_workers, size_t local_cores);
+int datacenter_run(DataCenter *dc, size_t num_servers, Resources *resources, size_t local_cores);
 
 /**
  * Defines a VM for the Data Center
@@ -114,11 +114,6 @@ int datacenter_list(DataCenter *dc);
  */
 int datacenter_execute(DataCenter *dc, const char *reservation_id);
 
-/**
- * Executes a delay command.
- * 
- * @param delay_ms Delay in ms.
- */
-void datacenter_wait(unsigned int delay_ms);
+
 
 #endif // DATACENTER__H
