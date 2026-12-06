@@ -94,6 +94,16 @@ int datacenter_define_VM(DataCenter *dc, struct VMType *type);
 int datacenter_reserve(DataCenter *dc, Reservation *reservation);
 
 /**
+ * Removes every pending reservation (made with 'R' but not executed) of a
+ * client, giving its VMs' resources back to their servers. Running
+ * reservations and VM types are kept. Takes the Data Center lock itself.
+ *
+ * @param dc Pointer to a Data Center.
+ * @param client_id Id of the client whose pending reservations are removed.
+ */
+void datacenter_remove_client_reservations(DataCenter *dc, int client_id);
+
+/**
  * Lists the current state of the Data Center.
  *
  * @param dc Pointer to a Data Center.

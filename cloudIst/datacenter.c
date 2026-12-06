@@ -115,13 +115,6 @@ void datacenter_destroy(DataCenter *dc) {
 }
 
 
-
-
-
-
-
-
-
 int datacenter_run(DataCenter *dc, size_t num_servers, Resources *resources, size_t local_cores) {
   if (num_servers == 0 || resources->ram == 0 || resources->disk == 0 || resources->cpu <= 0.0) {
     fprintf(stderr, "Invalid configuration values.\n");
@@ -233,6 +226,59 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
 
     return 0;
 }
+
+
+
+
+void datacenter_remove_client_reservations(DataCenter *dc, int client_id) {
+  pthread_mutex_lock(&dc->lock);
+
+  // Go backwards: reservation_destroy() shifts the following reservations
+  // down one position, so going forwards would skip one of them.
+  size_t i = dc->num_reservations;
+  while (i > 0) {
+    i--;
+    Reservation *res = &dc->reservations[i];
+
+    // Only pending reservations of this client are removed; running ones
+    // keep their VMs running after the client leaves.
+    if (res->client_id != client_id || res->state != RES_STATE_PENDING)
+      continue;
+
+    for (size_t k = 0; k < res->num_vms; k++) {
+      VM *vm = res->vms[k];
+
+      if (vm == NULL)
+        continue;
+
+      Server *server = vm->server;
+
+      // Undo what reservation_apply() did: give the resources back...
+      resources_add(&server->available, vm->type->required);
+
+      // ...and remove the VM from the server's hosted VM list.
+      for (size_t j = 0; j < server->num_hosted_vms; j++) {
+        if (server->hosted_vms[j] == vm) {
+          memmove(&server->hosted_vms[j],
+                  &server->hosted_vms[j + 1],
+                  (server->num_hosted_vms - j - 1) * sizeof(VM *));
+          server->num_hosted_vms--;
+          break;
+        }
+      }
+
+      free(vm);
+      res->vms[k] = NULL;
+    }
+
+    // A pending reservation has running_vms == 0, so it is removed here.
+    // res must not be used after this call.
+    reservation_destroy(dc, res);
+  }
+
+  pthread_mutex_unlock(&dc->lock);
+}
+
 
 int datacenter_list(DataCenter *dc) {
   pthread_mutex_lock(&dc->lock);
