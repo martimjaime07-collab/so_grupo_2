@@ -9,7 +9,7 @@
 #include <unistd.h>
 #include <string.h>
 #include <stddef.h>
-
+#include "protocol.h"
 #include "constants.h"
 
 /**
@@ -376,7 +376,7 @@ int parse_define(int fd, VMType *vm){
 size_t parse_reserve(int fd, Reservation *reservation, size_t max_pairs){
   char delimiter;
   Reservation tmp = {0};
-
+  tmp.timeout = NO_TIMEOUT;
   // Parse reservation id
   if(read_string(fd, tmp.id, MAX_STRING_SIZE, &delimiter) != 0 || delimiter != ' '){
     cleanup(fd, delimiter);
@@ -385,13 +385,35 @@ size_t parse_reserve(int fd, Reservation *reservation, size_t max_pairs){
 
   // Parse VM type and Number of VMs being reserved pairs.
   tmp.items_count = 0;
-  while(tmp.items_count < max_pairs){
-    if(read_string(fd, tmp.items[tmp.items_count].vm_type_id, MAX_STRING_SIZE, &delimiter) != 0 || delimiter != ' '){
+  while(1){
+    if(read_string(fd, tmp.items[tmp.items_count].vm_type_id, MAX_STRING_SIZE, &delimiter) != 0){
       cleanup(fd, delimiter);
       return 0;
     }
 
-    if(read_size_t(fd, &tmp.items[tmp.items_count].amount, &delimiter) != 0){
+    // A value alone at the end of the line is the TIMEOUT.
+    if(delimiter == '\n' || delimiter == '\0'){
+      size_t value;
+
+      if(tmp.items_count == 0){
+        return 0;
+      }
+
+      if(parse_size_t_arg(tmp.items[tmp.items_count].vm_type_id, &value) != 0 || value > UINT_MAX){
+        return 0;
+      }
+
+      tmp.timeout = (unsigned int)value;
+      break;
+    }
+
+    // Otherwise it is the VM type of a new item.
+    if(tmp.items_count == max_pairs){
+      cleanup(fd, delimiter);
+      return 0;
+    }
+
+    if(read_size_t(fd, &tmp.items[tmp.items_count].amount, &delimiter) != 0 || delimiter != ' '){
       cleanup(fd, delimiter);
       return 0;
     }
@@ -407,11 +429,6 @@ size_t parse_reserve(int fd, Reservation *reservation, size_t max_pairs){
     if(delimiter == '\n' || delimiter == '\0'){
       break;
     }
-  }
-
-  if (tmp.items_count == max_pairs && delimiter != '\n' && delimiter != '\0') {
-    cleanup(fd, delimiter);
-    return 0;
   }
 
   *reservation = tmp;
