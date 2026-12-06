@@ -2,7 +2,7 @@
 #define COMMON__H
 #include <stddef.h>
 #include <sys/types.h>
-
+#include <time.h>
 #include "constants.h"
 
 typedef struct {
@@ -52,6 +52,12 @@ typedef enum {
     RES_STATE_FINISHED   // All VMs in this reservation have terminated
 } ReservationState;
 
+typedef enum{
+    TIMEOUT_STATE_NONE, //nothing done
+    TIMEOUT_STATE_TERM_SENT, //already sent
+    TIMEOUT_STATE_DONE //forced end
+}TimeoutState;
+
 typedef struct ReservationPair {
     char vm_type_id[MAX_STRING_SIZE]; // VM type. e.g: "V1"       
     size_t amount;                    // Amount of VMs with the given type being reserved.
@@ -70,6 +76,15 @@ typedef struct Reservation {
     size_t num_vms;                                 // Number of VMs in this reservation.
     size_t running_vms;                           
     ReservationState state;                         // State of the reservation.
+    
+    int client_id; //Id of the client that made the reservation (shown in 'L').
+    pid_t client_pid; //PID of that client, to send SIGUSR1 on timeout.
+    unsigned int timeout; //Max execution time in seconds (NO_TIMEOUT if none).
+    struct timespec start_time;//When the reservation started running ('A').
+    TimeoutState timeout_state; //Progress of the forced termination after timeout.
+    struct timespec term_sent_time;//When SIGTERM was sent (SIGKILL follows 2 s later).
 } Reservation;
+
+
 
 #endif // COMMON_H

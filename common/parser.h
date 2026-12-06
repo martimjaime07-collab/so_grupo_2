@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 
-#include "datacenter.h"
+#include "common.h"
 
 typedef enum {
   CMD_DEFINE,
@@ -14,6 +14,7 @@ typedef enum {
   CMD_HELP,
   CMD_EMPTY,
   CMD_INVALID,
+  CMD_DISCONNECT,
   EOC // End of commands
 } Command;
 

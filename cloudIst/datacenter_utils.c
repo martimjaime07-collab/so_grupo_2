@@ -153,6 +153,7 @@ static int reservation_apply(DataCenter *dc, Reservation *reservation){
 			new_vm->type = item->vm_type;
 			new_vm->server = server;
 			new_vm->state = VM_STATE_RESERVED;
+			new_vm->client_id = reservation->client_id; 
 
 			resources_sub(&server->available, item->vm_type->required);
 
@@ -179,7 +180,7 @@ int reservation_try_apply(DataCenter *dc, Reservation *reservation) {
 	if (reservation_exists(dc, reservation->id)) {
 		fprintf(stderr, "Reservation with id %s already exists.\n", reservation->id);
 		pthread_mutex_unlock(&dc->lock);
-		return 1;
+		return 2;
 	}
 
 	if (dc->num_reservations >= MAX_RESERVATIONS) {
@@ -199,7 +200,7 @@ int reservation_try_apply(DataCenter *dc, Reservation *reservation) {
 		VMType *vm_type = item->vm_type;
 		size_t server_idx = item->server_id-1;
 
-		if ((saved_num_hosted_vms[server_idx] + item->amount) >= MAX_HOSTED_VMS) {
+		if ((saved_num_hosted_vms[server_idx] + item->amount) > MAX_HOSTED_VMS) {
 			pthread_mutex_unlock(&dc->lock);
 			return 1;
 	  	}

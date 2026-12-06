@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-#include "parser.h"
+#include "../common/parser.h"
 #include "datacenter.h"
 #include "../common/constants.h"
 #include "../common/filesystem.h"
@@ -15,7 +15,7 @@ int main(int argc, char **argv){
 
     int result = 1;
     if (argc != 8 ) {
-        fprintf(stderr, "Usage: %s <servers> <ram> <disk> <cpus> <num_cores> <input_dir> <num_workers>\n", argv[0]);
+        fprintf(stderr, "Usage: %s <servers> <ram> <disk> <cpus> <num_cores> <max_clients> <FIFO_name>\n", argv[0]);
         goto cleanup;
      }
 
@@ -24,34 +24,28 @@ int main(int argc, char **argv){
     size_t disk;
     double cpu;
     size_t num_cores;
-    size_t num_workers;
-    char * input_path;
+    size_t max_clients;
+    
 
     if (parse_size_t_arg(argv[1], &servers) != 0 ||
             parse_size_t_arg(argv[2], &ram) != 0 ||
             parse_size_t_arg(argv[3], &disk) != 0 ||
             parse_double_arg(argv[4], &cpu) != 0 ||
             parse_size_t_arg(argv[5], &num_cores) != 0 ||
-            parse_size_t_arg(argv[7], &num_workers) != 0 ||
-            num_cores == 0 || num_workers == 0) {
+            parse_size_t_arg(argv[6], &max_clients) != 0 ||
+            num_cores == 0 || max_clients == 0) {
         fprintf(stderr, "Invalid command line arguments.\n");
         goto cleanup;
     }
 
-    input_path = argv[6];
-
-    if (!path_exists(input_path)) {
-        fprintf(stderr, "Invalid input path.\n");
-        goto cleanup;
-    }
-
+    
     Resources resources = {
     .ram = ram,
     .disk = disk,
     .cpu = cpu
     };
 
-    if(datacenter_run(&dc, servers, &resources, input_path, num_workers, num_cores) != 0){
+    if(datacenter_run(&dc, servers, &resources, num_cores) != 0){
         fprintf(stderr, "Failed to configure Data Center.\n");
         goto cleanup;
     }
