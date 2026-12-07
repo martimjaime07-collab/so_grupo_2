@@ -37,4 +37,10 @@ typedef struct{
     char vm_state;
 }VMListEntry;
 
+typedef struct {
+    char req_pipe[MAX_PIPE_PATH_LENGTH];   // client -> server pipe (always '\0'-terminated)
+    char resp_pipe[MAX_PIPE_PATH_LENGTH];  // server -> client pipe (always '\0'-terminated)
+    unsigned int client_id;
+    pid_t client_pid;
+} ConnectRequest;
 #endif // PROTOCOL_H
