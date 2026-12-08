@@ -11,6 +11,7 @@
 #include "../common/filesystem.h"
 #include "buffer.h"
 #include "session.h"   // session_run and host_loop (colleague's files)
+#include "host.h"
 
 // Arguments shared by every worker task. pthread_create passes a single
 // void *, and a worker needs both the buffer and the Data Center.

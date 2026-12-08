@@ -9,6 +9,7 @@
 #include "../common/constants.h"
 #include "../common/filesystem.h"
 #include "../common/common.h"
+#include "../common/protocol.h"
 
 
 typedef struct DataCenter {
@@ -111,8 +112,7 @@ void datacenter_remove_client_reservations(DataCenter *dc, int client_id);
  * @return 0 on success.
  * @return 1 on error.
  */
-int datacenter_list(DataCenter *dc);
-
+size_t datacenter_list(DataCenter *dc, VMListEntry *entries, size_t max_entries);
 /**
  * Executes a reservation, launching the VMs.
  *

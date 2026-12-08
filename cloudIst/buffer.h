@@ -1,7 +1,7 @@
 #ifndef BUFFER__H
-#define BUFFER__h
+#define BUFFER__H
 
-#include "../client/protocol.h"
+#include "../common/protocol.h"
 #include <pthread.h>
 #include <stddef.h>
 
@@ -12,8 +12,8 @@ typedef struct{
     size_t out;
     size_t count;
     pthread_mutex_t lock;
-    pthread_cond_t not_full
-    pthread_cond_t not_empty
+    pthread_cond_t not_full;
+    pthread_cond_t not_empty;
 }Buffer;
 
 int buffer_init(Buffer* buffer, size_t capacity);
