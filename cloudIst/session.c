@@ -14,14 +14,14 @@
 /* CONFIRM these two signatures with whoever does 1.4.                */
 /* ------------------------------------------------------------------ */
 
-/* Fills `entries` (room for num_servers * MAX_HOSTED_VMS) and returns how
- * many it filled. Must copy everything under dc->lock and release it
- * before returning (we write to the pipe afterwards). */
-extern size_t datacenter_list(DataCenter *dc, VMListEntry *entries);
+/* Fills at most `max_entries` entries of `entries` and returns how many it
+ * filled. Must copy everything under dc->lock and release it before
+ * returning (we write to the pipe afterwards). */
+extern size_t datacenter_list(DataCenter *dc, VMListEntry *entries, size_t max_entries);
 
 /* Deletes the client's reservations that are NOT running (returns their
  * resources, frees their VMs). Keeps running reservations and VM types. */
-extern void datacenter_cancel_pending(DataCenter *dc, int client_id);
+extern void datacenter_remove_client_reservations(DataCenter *dc, int client_id);
 
 /* ------------------------------------------------------------------ */
 /* Field-by-field (de)serialization helpers.                          */
@@ -43,6 +43,16 @@ static void get(const char *buf, size_t *off, void *dst, size_t n) {
 static void get_str(const char *buf, size_t *off, char *dst, size_t n) {
     get(buf, off, dst, n);
     dst[n - 1] = '\0';
+}
+
+/* Turns the CONNECT_REQ_SIZE bytes read from the registration FIFO into a
+ * ConnectRequest. The caller has already checked that msg[0] is OPCODE_CONNECT. */
+void session_parse_connect(const char *msg, ConnectRequest *req) {
+    size_t off = 1;                                  // skip the opcode
+    get_str(msg, &off, req->req_pipe, sizeof(req->req_pipe));
+    get_str(msg, &off, req->resp_pipe, sizeof(req->resp_pipe));
+    get(msg, &off, &req->client_id, sizeof(unsigned int));
+    get(msg, &off, &req->client_pid, sizeof(pid_t));
 }
 
 static int send_result(int fd, char result) {
@@ -160,7 +170,7 @@ static int handle_list(DataCenter *dc, int resp_fd) {
     if (entries == NULL) {
         result = 1;
     } else {
-        count = datacenter_list(dc, entries);   // lock already released here
+        count = datacenter_list(dc, entries, capacity);   // lock already released here
         if (count > capacity) {
             count = capacity;
         }
@@ -282,5 +292,5 @@ done:
 
     /* Free what this client left behind: pending reservations go away,
      * running ones (and VM types) stay. */
-    datacenter_cancel_pending(dc, (int)req->client_id);
+    datacenter_remove_client_reservations(dc, (int)req->client_id);
 }
