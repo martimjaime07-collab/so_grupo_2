@@ -115,13 +115,6 @@ void datacenter_destroy(DataCenter *dc) {
 }
 
 
-
-
-
-
-
-
-
 int datacenter_run(DataCenter *dc, size_t num_servers, Resources *resources, size_t local_cores) {
   if (num_servers == 0 || resources->ram == 0 || resources->disk == 0 || resources->cpu <= 0.0) {
     fprintf(stderr, "Invalid configuration values.\n");
@@ -234,106 +227,84 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
     return 0;
 }
 
-int datacenter_list(DataCenter *dc) {
+
+
+
+void datacenter_remove_client_reservations(DataCenter *dc, int client_id) {
   pthread_mutex_lock(&dc->lock);
 
-  pthread_mutex_lock(&print_lock);
+  // Go backwards: reservation_destroy() shifts the following reservations
+  // down one position, so going forwards would skip one of them.
+  size_t i = dc->num_reservations;
+  while (i > 0) {
+    i--;
+    Reservation *res = &dc->reservations[i];
 
-  printf("=================================== DATA CENTER STATUS ===================================\n");
-  printf("\n[ PHYSICAL SERVERS ] (%zu total)\n", dc->num_servers);
-  printf("------------------------------------------------------------------------------------------\n");
+    // Only pending reservations of this client are removed; running ones
+    // keep their VMs running after the client leaves.
+    if (res->client_id != client_id || res->state != RES_STATE_PENDING)
+      continue;
+
+    for (size_t k = 0; k < res->num_vms; k++) {
+      VM *vm = res->vms[k];
+
+      if (vm == NULL)
+        continue;
+
+      Server *server = vm->server;
+
+      // Undo what reservation_apply() did: give the resources back...
+      resources_add(&server->available, vm->type->required);
+
+      // ...and remove the VM from the server's hosted VM list.
+      for (size_t j = 0; j < server->num_hosted_vms; j++) {
+        if (server->hosted_vms[j] == vm) {
+          memmove(&server->hosted_vms[j], &server->hosted_vms[j + 1], (server->num_hosted_vms - j - 1) * sizeof(VM *));
+          server->num_hosted_vms--;
+          break;
+        }
+      }
+
+      free(vm);
+      res->vms[k] = NULL;
+    }
+
+    // A pending reservation has running_vms == 0, so it is removed here.
+    // res must not be used after this call.
+    reservation_destroy(dc, res);
+  }
+
+  pthread_mutex_unlock(&dc->lock);
+}
+
+
+size_t datacenter_list(DataCenter *dc, VMListEntry *entries, size_t max_entries) {
+  pthread_mutex_lock(&dc->lock);
+  size_t contador = 0;
 
   for (size_t i = 0; i < dc->num_servers; i++) {
     Server *server = &dc->servers[i];
 
-    Resources used = server->total;
-    resources_sub(&used, server->available);
-
-    printf(" Server #%zu\n", server->id);
-    printf("   ├─ Resources Total     : %6.2f vCPUs | %3zu GB RAM | %3zu GB Disk\n",
-            server->total.cpu, server->total.ram, server->total.disk);
-    printf("   ├─ Resources Used      : %6.2f vCPUs | %3zu GB RAM | %3zu GB Disk\n",
-            used.cpu, used.ram, used.disk);
-    printf("   ├─ Resources Available : %6.2f vCPUs | %3zu GB RAM | %3zu GB Disk\n",
-            server->available.cpu, server->available.ram, server->available.disk);
-    printf("   └─ Hosted VMs (%zu):\n", server->num_hosted_vms);
-
-    if (server->num_hosted_vms == 0) {
-      printf("        (None)\n");
-    } else {
-      for (size_t j = 0; j < server->num_hosted_vms; j++) {
+    for (size_t j = 0; j < server->num_hosted_vms; j++) {
         VM *vm = server->hosted_vms[j];
-        const char *prefix = (j == server->num_hosted_vms - 1) ? "└──" : "├──";
 
-        printf("        %s VM ID : %-16s | Type: %-10s | State: %-10s",
-                prefix,
-                vm->id,
-                vm->type ? vm->type->id : "Unknown",
-                vm_state_to_string(vm->state));
-
-        if (vm->state == VM_STATE_RUNNING) {
-          printf(" | PID: %d", (int)vm->pid);
+        // The caller's array is full: stop without writing past its end.
+        if (contador >= max_entries) {
+            pthread_mutex_unlock(&dc->lock);
+            return contador;
         }
-        printf("\n");
-      }
-    }
-    printf("\n");
-  }
 
-  printf("[ DEFINED VM TYPES ] (%zu registered)\n", dc->num_vm_types);
-  printf("------------------------------------------------------------------------------------------\n");
-  if (dc->num_vm_types == 0) {
-    printf(" (None)\n\n");
-  } else {
-      for (size_t i = 0; i < dc->num_vm_types; i++) {
-        VMType vt = dc->vm_types[i];
-        printf("  * Type ID: %-12s | Requirements: %.2f vCPU, %zu GB RAM, %zu GB Disk\n",
-                vt.id, vt.required.cpu, vt.required.ram, vt.required.disk);
-        printf("    ├─ Executable : %s\n", vt.exec_path);
-        printf("    └─ Input Dir  : %s\n\n", vt.input_folder);
-      }
-      printf("\n");
-  }
-
-  printf("[ RESERVATIONS ] (%zu total)\n", dc->num_reservations);
-  printf("------------------------------------------------------------------------------------------\n");
-  if (dc->num_reservations == 0) {
-    printf(" (None)\n\n");
-  } else {
-    for (size_t i = 0; i < dc->num_reservations; i++) {
-      Reservation res = dc->reservations[i];
-      printf("  * Reservation ID: %-12s | State: %-8s | Total VMs: %zu\n",
-              res.id, res_state_to_string(res.state), res.num_vms);
-
-      printf("    ├─ Requested Pairs:\n");
-      for (size_t k = 0; k < res.items_count; k++) {
-        printf("    │    • %-12s : %zu unit(s)\n", res.items[k].vm_type_id, res.items[k].amount);
-      }
-
-      printf("    └─ Allocated VMs:\n");
-      if (res.num_vms == 0) {
-        printf("         (None)\n");
-      } else {
-          for (size_t k = 0; k < res.num_vms; k++) {
-            VM *vm = res.vms[k];
-            const char *prefix = (k == res.num_vms - 1) ? "└──" : "├──";
-            printf("         %s ID: %-15s | Host Server: #%zu\n",
-                    prefix,
-                    vm->id,
-                    vm->server->id);
-          }
-      }
-      printf("\n");
+        snprintf(entries[contador].vm_id, sizeof(entries[contador].vm_id), "%s", vm->id);
+        snprintf(entries[contador].vm_type_id, sizeof(entries[contador].vm_type_id), "%s", vm->type ? vm->type->id : "");
+        entries[contador].client_id = vm->client_id;
+        entries[contador].server_id = server->id;
+        entries[contador].vm_state = (char)vm->state;
+        contador++;
     }
   }
-
-  printf("================================================================--------------------------\n\n");
-  
-  fflush(stdout);
-  pthread_mutex_unlock(&print_lock);
 
   pthread_mutex_unlock(&dc->lock);
 
-  return 0;
+  return contador;
 }
 
