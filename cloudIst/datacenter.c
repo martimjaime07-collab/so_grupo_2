@@ -72,6 +72,46 @@ void * datacenter_vm_wait_thread(void *arg) {
   return NULL;
 }
 
+static time_t elapsed_seconds(struct timespec current_time, struct timespec start_time) {
+    time_t secs = current_time.tv_sec - start_time.tv_sec; // Look only for the full second
+    if (current_time.tv_nsec < start_time.tv_nsec) {       // If nanosecond is bigger on the start time, remove a second so 
+        secs -= 1;                                         // if it starts at 10:50 and gets checked at 12:10 it doenst end way earlier
+    }
+    return secs;
+}
+
+void * datacenter_vm_timeout_thread(void *arg) {
+  DataCenter *dc = (DataCenter *) arg;
+
+   while (1) {
+
+    pthread_mutex_lock(&dc->lock);
+    int should_stop = !dc->running;
+    pthread_mutex_unlock(&dc->lock);
+
+    if (should_stop){
+      break;}
+
+    pthread_mutex_lock(&dc->lock);
+    for(size_t i = 0; i < dc->num_reservations; i++){
+
+      Reservation *res = &dc->reservations[i];
+
+      if(res->timeout == NO_TIMEOUT){continue;}
+      if(res->state != RES_STATE_RUNNING){continue;}
+      if(res->timeout_state == TIMEOUT_STATE_DONE){continue;}
+
+      
+
+
+    }
+
+    
+
+  }
+}
+
+
 int datacenter_init(DataCenter *dc) {
   dc->servers = NULL;
   dc->num_servers = 0;
