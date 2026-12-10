@@ -396,7 +396,7 @@ int vm_prepare_directory(const char *reservation_id, VM *vm, char *vm_dir, size_
 
 
 
-void spawn_vm_child(DataCenter *dc, VM *vm, const char *vm_dir) {
+void spawn_vm_child( VM *vm, const char *vm_dir) {
     // RAM
     struct rlimit mem_limit;
     rlim_t ram_bytes = (rlim_t)vm->type->required.ram * 1024 * 1024 * 1024;
@@ -439,7 +439,7 @@ void spawn_vm_child(DataCenter *dc, VM *vm, const char *vm_dir) {
     _exit(1);
 }
 
-int spawn_all_vms(DataCenter *dc, Reservation *res) {
+int spawn_all_vms(Reservation *res) {
     for (size_t i = 0; i < res->num_vms; i++) {
         VM *vm = res->vms[i];
 
@@ -455,7 +455,7 @@ int spawn_all_vms(DataCenter *dc, Reservation *res) {
                 fprintf(stderr, "Failed to fork for VM %s.\n", vm->id);
                 return 1;
         } else if (pid == 0) {
-                spawn_vm_child(dc, vm, vm_dir); // does not return
+                spawn_vm_child(vm, vm_dir); // does not return
         } else {
                 vm->pid = pid;
                 vm->state = VM_STATE_RUNNING;

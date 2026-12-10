@@ -212,7 +212,7 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
 
     // Must be set before spawn_all_vms, otherwise might race with the waiting thread
     res->running_vms = res->num_vms;
-    if (spawn_all_vms(dc, res) != 0) {
+    if (spawn_all_vms(res) != 0) {
         pthread_mutex_unlock(&dc->lock);
         return 1;
     }
