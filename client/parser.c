@@ -384,39 +384,41 @@ int parse_define(int fd, VMType *vm){
 size_t parse_reserve(int fd, Reservation *reservation, size_t max_pairs){
   char delimiter;
   Reservation tmp = {0};
-  tmp.timeout = NO_TIMEOUT;
+
   // Parse reservation id
   if(read_string(fd, tmp.id, MAX_STRING_SIZE, &delimiter) != 0 || delimiter != ' '){
     cleanup(fd, delimiter);
     return 0;
   }
 
+  // Parse TIMEOUT: comes right after the id (FAQ) and is mandatory.
+  // A '\n' after it means the line has no items, so it must be a ' '.
+  size_t timeout;
+  if(read_size_t(fd, &timeout, &delimiter) != 0 || delimiter != ' '){
+    cleanup(fd, delimiter);
+    return 0;
+  }
+
+  // The statement says TIMEOUT is an unsigned int: reject what does not fit.
+  // The rest of the line is still unread, so it has to be consumed.
+  if(timeout > UINT_MAX){
+    cleanup(fd, delimiter);
+    return 0;
+  }
+
+  tmp.timeout = (unsigned int)timeout;
+
   // Parse VM type and Number of VMs being reserved pairs.
   tmp.items_count = 0;
   while(1){
-    if(read_string(fd, tmp.items[tmp.items_count].vm_type_id, MAX_STRING_SIZE, &delimiter) != 0){
+    // Checked before reading: items[max_pairs] is outside the array.
+    if(tmp.items_count == max_pairs){
       cleanup(fd, delimiter);
       return 0;
     }
 
-    // A value alone at the end of the line is the TIMEOUT.
-    if(delimiter == '\n' || delimiter == '\0'){
-      size_t value;
-
-      if(tmp.items_count == 0){
-        return 0;
-      }
-
-      if(parse_size_t_arg(tmp.items[tmp.items_count].vm_type_id, &value) != 0 || value > UINT_MAX){
-        return 0;
-      }
-
-      tmp.timeout = (unsigned int)value;
-      break;
-    }
-
-    // Otherwise it is the VM type of a new item.
-    if(tmp.items_count == max_pairs){
+    // The amount must follow the VM type, so the delimiter must be a ' '.
+    if(read_string(fd, tmp.items[tmp.items_count].vm_type_id, MAX_STRING_SIZE, &delimiter) != 0 || delimiter != ' '){
       cleanup(fd, delimiter);
       return 0;
     }
@@ -514,7 +516,7 @@ void parse_cmd(int fd, ParsedCommand* cmd) {
         " > D <TIPO_VM> <DIR_INPUTS> <CAMINHO_EXEC> <RAM> <DISCO> <VCPU>\n"
         "    Define a VM type and its required resources.\n"
         "\n"
-        " > R <ID_RESERVA> [<TIPO_VM> <QTD> <ID_SERVIDOR>]+\n"
+        " > R <ID_RESERVA> <TIMEOUT> [<TIPO_VM> <QTD> <ID_SERVIDOR>]+\n"
         "    Reserve one or more VMs on the specified servers.\n"    
         "\n"
         " > A <ID_RESERVA>\n"

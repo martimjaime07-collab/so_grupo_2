@@ -32,7 +32,7 @@ typedef struct VM {
   Server *server; // Server where the VM is placed.
   pid_t pid;      // PID of executable file.
   VMState state;  // State of the VM.
-  int client_id;  //TODO use this in the List operation
+  unsigned int client_id;  //TODO use this in the List operation
 } VM;
 
 typedef struct Server {
@@ -77,7 +77,7 @@ typedef struct Reservation {
     size_t running_vms;                           
     ReservationState state;                         // State of the reservation.
     
-    int client_id; //Id of the client that made the reservation (shown in 'L').
+    unsigned int client_id; //Id of the client that made the reservation (shown in 'L').
     pid_t client_pid; //PID of that client, to send SIGUSR1 on timeout.
     unsigned int timeout; //Max execution time in seconds (NO_TIMEOUT if none).
     struct timespec start_time;//When the reservation started running ('A').

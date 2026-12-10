@@ -11,7 +11,6 @@
 #include <errno.h>
 #include <stdbool.h>
 #include <pthread.h>
-#include <math.h>
 
 VMType *VMType_exists(DataCenter *dc, const char* type_id){
 	for(size_t i = 0; i < dc->num_vm_types; i++){
@@ -394,25 +393,9 @@ int vm_prepare_directory(const char *reservation_id, VM *vm, char *vm_dir, size_
 	return 0;
 }
 
-// CPULIMIT = 100 * VM vCPUs * local cores selected for CloudIST
-//            / (vCPUs per server * number of servers)
-// May exceed 100; its maximum is 100 * local cores.
-static long vm_cpu_limit(DataCenter *dc, VMType *type) {
-	double limit = 100.0 * type->required.cpu * (double) dc->local_cores
-	               / (dc->servers[0].total.cpu * (double) dc->num_servers);
-	long max_limit = 100 * (long) dc->local_cores;
-	long rounded = lround(limit);
-
-	if (rounded < 1)
-		return 1;
-
-	if (rounded > max_limit)
-		return max_limit;
-
-	return rounded;
-}
 
 void spawn_vm_child(DataCenter *dc, VM *vm, const char *vm_dir) {
+	(void)dc;
 	// RAM
 	struct rlimit mem_limit;
 	rlim_t ram_bytes = (rlim_t)vm->type->required.ram * 1024 * 1024 * 1024;
@@ -422,9 +405,7 @@ void spawn_vm_child(DataCenter *dc, VM *vm, const char *vm_dir) {
 		perror("Failed to set RAM limit");
 	}
 
-	char cpu_limit_str[32];
-	snprintf(cpu_limit_str, sizeof(cpu_limit_str), "%ld", vm_cpu_limit(dc, vm->type));
-
+	
 	char exec_path[MAX_PATH_SIZE];
 
 	if (absolute_path(vm->type->exec_path, exec_path, MAX_PATH_SIZE) != 0) {
@@ -449,15 +430,10 @@ void spawn_vm_child(DataCenter *dc, VM *vm, const char *vm_dir) {
 		_exit(1);
 	}
 	close(null_fd);
-
-	execlp("cpulimit",
-					"cpulimit",
-					"-q",                 // Mute messages like "process XXXX detected/dead!".
-					"-f",                 // Makes cpu limit run on the foreground.
-					"-l", cpu_limit_str,
-					"--",
-					exec_path,
-					NULL);
+	char *arg[2];
+	arg[0] = exec_path;
+	arg[1] = NULL;
+	execv(exec_path, arg);
 	// failed to exec
 	fprintf(stderr, "Failed to exec for VM %s.\n", vm->id);
 	_exit(1);

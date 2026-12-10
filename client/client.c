@@ -9,6 +9,7 @@
 #include <string.h>
 #include <signal.h>
 #include <errno.h>
+#include <limits.h>
 
 void run_commands(int);
 
@@ -41,7 +42,7 @@ int main(int argc, char **argv){
     }
 
     size_t parsed_long;
-    if(parse_size_t_arg(argv[1], &parsed_long)) {
+    if(parse_size_t_arg(argv[1], &parsed_long || parsed_long < UNI_MAX)) {
         fprintf(stderr, "client_id must be a number. Got: %s instead.\n", argv[1]);
         return 1;
     }

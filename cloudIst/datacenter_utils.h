@@ -82,9 +82,8 @@ int vm_prepare_directory(const char *reservation_id, VM *vm, char *vm_dir, size_
 
 /**
  * Runs in the child process after fork(): sets resource limits (RAM,
- * disk), moves into the VM's own directory and execs the VM's workload
- * under cpulimit. Never returns (either execs successfully or calls
- * exit(1) on failure).
+ * disk), moves into the VM's own directory. Never returns 
+ * (either execs successfully or calls exit(1) on failure).
  *
  * @param vm Pointer to the VM being spawned.
  * @param vm_dir Directory prepared by vm_prepare_directory(), used as the

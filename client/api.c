@@ -146,7 +146,7 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = SIG_IGN;
     sigemptyset(&sa.sa_mask);
-    sigaction(SIGPIPE, &sa, NULL);
+    action(SIGPIPE, &sa, NULL);
 
     /* 1. Create our two FIFOs (remove leftovers from a previous run first). */
     strncpy(req_path, req_pipe_path, sizeof(req_path) - 1);
