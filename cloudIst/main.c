@@ -70,6 +70,20 @@ int main(int argc, char **argv){
         perror("Failed to ignore SIGPIPE");
         return 1;
     }
+    
+    // Block SIGALRM before any thread is created: new threads inherit the
+    // signal mask, so every thread (waiter, workers, host) starts with it
+    // blocked. Only the timeout thread unblocks it, so the periodic timer
+    // signal is always delivered to that thread and never interrupts a
+    // blocking call (read, waitpid) in the others.
+    sigset_t alarm_set;
+    sigemptyset(&alarm_set);
+    sigaddset(&alarm_set, SIGALRM);
+    int err = pthread_sigmask(SIG_BLOCK, &alarm_set, NULL);
+    if ( err != 0){
+        fprintf(stderr, "%s\n", strerror(err));
+        return 1;
+    }
 
     DataCenter dc;
     if (datacenter_init(&dc)) {
