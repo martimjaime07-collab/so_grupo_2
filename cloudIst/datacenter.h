@@ -26,6 +26,7 @@ typedef struct DataCenter {
 
     int running;                 
     pthread_t waiter_tid;
+    pthread_t watcher_tid;          // Thread that watches reservation timeouts (sends SIGTERM)
 
     size_t local_cores;
 } DataCenter;
