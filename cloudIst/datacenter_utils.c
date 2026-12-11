@@ -338,6 +338,12 @@ void reservation_destroy(DataCenter *dc, Reservation *reservation) {
             rmdir(res_dir);
     }
 
+        if (reservation->client_pid > 0 && reservation->timeout_state != TIMEOUT_STATE_NONE) {
+        if (kill(reservation->client_pid, SIGUSR1) == -1 && errno != ESRCH) {
+            perror("kill client SIGUSR1");
+        }
+    }
+
     // Remove the reservation by shifting the remaining ones.
     memmove(&dc->reservations[idx],
                     &dc->reservations[idx + 1],
