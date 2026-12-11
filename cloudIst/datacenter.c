@@ -74,41 +74,77 @@ void * datacenter_vm_wait_thread(void *arg) {
 
 static time_t elapsed_seconds(struct timespec current_time, struct timespec start_time) {
     time_t secs = current_time.tv_sec - start_time.tv_sec; // Look only for the full second
-    if (current_time.tv_nsec < start_time.tv_nsec) {       // If nanosecond is bigger on the start time, remove a second so 
-        secs -= 1;                                         // if it starts at 10:50 and gets checked at 12:10 it doenst end way earlier
+    if (current_time.tv_nsec < start_time.tv_nsec) {       // If nanosecond is bigger on the start time, remove a second so
+        secs -= 1;                                         // if it starts at 10:50 and gets checked at 12:10 it doesnt end way earlier
     }
     return secs;
 }
 
-void * datacenter_vm_timeout_thread(void *arg) {
+static void * datacenter_vm_timeout_thread(void *arg) {   // FIX: static, it is only used in this file
   DataCenter *dc = (DataCenter *) arg;
+  struct timespec interval = { .tv_sec = 0, .tv_nsec = 100 * 1000000L }; // NOVO: 100 ms between checks
 
-   while (1) {
+  while (1) {
+
+    struct timespec now;
 
     pthread_mutex_lock(&dc->lock);
     int should_stop = !dc->running;
     pthread_mutex_unlock(&dc->lock);
 
-    if (should_stop){
-      break;}
+    if (should_stop) {
+      break;
+    }
+
+    if (clock_gettime(CLOCK_MONOTONIC, &now) == -1) {
+      perror("clock_gettime");
+      nanosleep(&interval, NULL);                          // FIX: nanosleep instead of sleep(1)
+      continue;
+    }
 
     pthread_mutex_lock(&dc->lock);
-    for(size_t i = 0; i < dc->num_reservations; i++){
+    for (size_t i = 0; i < dc->num_reservations; i++) {
 
       Reservation *res = &dc->reservations[i];
 
-      if(res->timeout == NO_TIMEOUT){continue;}
-      if(res->state != RES_STATE_RUNNING){continue;}
-      if(res->timeout_state == TIMEOUT_STATE_DONE){continue;}
+      if (res->timeout == NO_TIMEOUT) { continue; }
+      if (res->state != RES_STATE_RUNNING) { continue; }
+      if (res->timeout_state == TIMEOUT_STATE_DONE) { continue; }
 
-      
-
-
+      if (res->timeout_state == TIMEOUT_STATE_NONE) {
+    if (elapsed_seconds(now, res->start_time) >= (time_t)res->timeout) {
+        for (size_t j = 0; j < res->num_vms; j++) {
+            if (res->vms[j] != NULL && res->vms[j]->pid > 0) {
+                if (kill(res->vms[j]->pid, SIGTERM) == -1 && errno != ESRCH) {
+                    perror("kill SIGTERM");
+                }
+            }
+        }
+        res->term_sent_time = now;
+        res->timeout_state = TIMEOUT_STATE_TERM_SENT;
+    }
+}
+      else if (res->timeout_state == TIMEOUT_STATE_TERM_SENT) {
+        // FIX: conta desde o term_sent_time e compara com 2 s (nao com start_time/timeout)
+        if (elapsed_seconds(now, res->term_sent_time) >= 2) {
+          for (size_t j = 0; j < res->num_vms; j++) {
+            if (res->vms[j] != NULL && res->vms[j]->pid > 0) {
+              // FIX: SIGKILL em vez de SIGTERM
+              if (kill(res->vms[j]->pid, SIGKILL) == -1 && errno != ESRCH) {
+                perror("kill SIGKILL");
+              }
+            }
+          }
+          res->timeout_state = TIMEOUT_STATE_DONE;        // NOVO: nao voltar a matar
+        }
+      }
+      // FIX: o "else if()" vazio foi removido; o DONE ja e saltado la em cima
     }
 
-    
-
+    pthread_mutex_unlock(&dc->lock);
+    nanosleep(&interval, NULL);                            // FIX: nanosleep instead of sleep(1)
   }
+  return NULL;
 }
 
 
