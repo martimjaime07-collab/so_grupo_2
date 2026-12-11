@@ -11,11 +11,17 @@
 #include <sys/wait.h>
 #include <sys/types.h>
 #include <unistd.h>
-
+#include <signal.h>
+#include <sys/time.h>
 #include "../common/parser.h"
 
 
 static pthread_mutex_t print_lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile sig_atomic_t alarm_received = 0;
+static void alarm_handler(int sinal){
+  (void) sinal;
+  alarm_received = 1;  
+}
 
 void datacenter_printf(const char *format, ...) {
   va_list args;
@@ -72,6 +78,112 @@ void * datacenter_vm_wait_thread(void *arg) {
   return NULL;
 }
 
+
+
+static time_t elapsed_seconds(struct timespec current_time, struct timespec start_time) {
+  time_t secs = current_time.tv_sec - start_time.tv_sec; // Look only for the full second
+  if (current_time.tv_nsec < start_time.tv_nsec) {       // If nanosecond is bigger on the start time, remove a second so
+        secs -= 1;                                         // if it starts at 10:50 and gets checked at 12:10 it doesnt end way earlier
+    }
+    return secs;
+}
+
+// Sends sig to every VM of the reservation that has not been reaped yet.
+// A NULL entry was already collected by waitpid, so its pid may be reused;
+// pid 0 would signal the server's whole process group.
+static void signal_reservation_vms(Reservation *res, int sig) {
+  for (size_t j = 0; j < res->num_vms; j++) {
+    if (res->vms[j] != NULL && res->vms[j]->pid > 0) {
+      // ESRCH: the VM ended between the check and the kill.
+      if (kill(res->vms[j]->pid, sig) == -1 && errno != ESRCH) {
+        perror("Failed to signal VM");
+      }
+    }
+  }
+}
+
+// Applies the timeout state machine to every running reservation:
+// NONE --(timeout reached)--> SIGTERM, TERM_SENT --(2 s later)--> SIGKILL, DONE.
+// Resources and the reservation itself are released by the waiting thread
+// when it reaps the VMs. Must hold dc->lock before calling.
+static void check_timeouts(DataCenter *dc) {
+  struct timespec now;
+  if (clock_gettime(CLOCK_MONOTONIC, &now) == -1) {
+    perror("Failed to read the clock");
+    return;
+  }
+
+  for (size_t i = 0; i < dc->num_reservations; i++) {
+    Reservation *res = &dc->reservations[i];
+
+    if (res->timeout == NO_TIMEOUT) { continue; }
+    if (res->state != RES_STATE_RUNNING) { continue; }
+
+    if (res->timeout_state == TIMEOUT_STATE_NONE) {
+      if (elapsed_seconds(now, res->start_time) >= (time_t)res->timeout) {
+        signal_reservation_vms(res, SIGTERM);
+        res->term_sent_time = now;
+        res->timeout_state = TIMEOUT_STATE_TERM_SENT;
+      }
+    } else if (res->timeout_state == TIMEOUT_STATE_TERM_SENT) {
+      // Counted from term_sent_time: SIGKILL comes 2 s after SIGTERM.
+      if (elapsed_seconds(now, res->term_sent_time) >= 2) {
+        signal_reservation_vms(res, SIGKILL);
+        res->timeout_state = TIMEOUT_STATE_DONE;
+      }
+    }
+  }
+}
+
+// Timeout thread: woken every 100 ms by SIGALRM (setitimer) to check the
+// timeouts. It is the only thread with SIGALRM unblocked (main blocks it
+// before any thread is created), so the signal is always delivered here.
+
+static void* datacenter_timeout_thread(void * vigil){
+  DataCenter* dc = (DataCenter*) vigil;
+
+  sigset_t alarm_set;
+  sigemptyset(&alarm_set);
+  sigaddset(&alarm_set, SIGALRM);
+  int err = pthread_sigmask(SIG_UNBLOCK, &alarm_set, NULL);
+  if ( err != 0){
+    fprintf(stderr, "Failed to unblock SIGALRM: %s\n", strerror(err));
+    return NULL;}
+
+  struct itimerval timer;
+  memset(&timer, 0, sizeof(timer));
+  timer->it_value.tv_sec = 0; 
+  timer->it_value.tv_usec = 100000;
+  timer->it_interval.tv_sec = 0; 
+  timer->it_interval.tv_usec = 100000;
+  if (setitimer(ITIMER_REAL, &timer, NULL) !=0 ){
+    perror("Failed to start timeout timer");
+    return NULL;
+  }
+
+  while(1){
+    pause();
+    pthread_mutex_lock(&dc->lock);
+    if(dc->running == 0) {
+      thread_mutex_unlock(&dc->lock);
+      break;}
+    if (alarm_received == 1) {
+      alarm_received = 0;
+      check_timeouts(dc);
+    }
+
+    pthread_mutex_unlock(&dc->lock);
+  }
+   
+
+  memset(&timer, 0, sizeof(timer));
+  setitimer(ITIMER_REAL, &timer, NULL);
+
+  return NULL;
+}
+
+
+
 int datacenter_init(DataCenter *dc) {
   dc->servers = NULL;
   dc->num_servers = 0;
@@ -84,6 +196,18 @@ int datacenter_init(DataCenter *dc) {
             strerror(init_error));
     return 1;
   }
+
+  struct sigaction sa;
+  memset(&sa, 0, sizeof(sa));
+  sa.sa_handler = alarm_handler;
+  sigemptyset(&sa.sa_mask);
+  sa.sa_flags=0;
+  if(sigaction(SIGALRM, &sa, NULL) != 0){
+    perror("Failed to install SIGALRM handler");
+    pthread_mutex_destroy(&dc->lock);
+    return 1;
+  }
+
 
   dc->running = 1;
   init_error = pthread_create(&dc->waiter_tid, NULL, datacenter_vm_wait_thread, (void*) dc);

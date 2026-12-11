@@ -26,6 +26,7 @@ typedef struct DataCenter {
 
     int running;                 
     pthread_t waiter_tid;
+    pthread_t timeout_tid;           // Thread that enforces reservation timeouts.
 
     size_t local_cores;
 } DataCenter;
@@ -102,7 +103,7 @@ int datacenter_reserve(DataCenter *dc, Reservation *reservation);
  * @param dc Pointer to a Data Center.
  * @param client_id Id of the client whose pending reservations are removed.
  */
-void datacenter_remove_client_reservations(DataCenter *dc, int client_id);
+void datacenter_remove_client_reservations(DataCenter *dc, unsigned int client_id);
 
 /**
  * Lists the current state of the Data Center.
