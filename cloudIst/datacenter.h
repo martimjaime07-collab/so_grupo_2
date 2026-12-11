@@ -98,13 +98,15 @@ int datacenter_reserve(DataCenter *dc, Reservation *reservation);
 /**
  * Removes every pending reservation (made with 'R' but not executed) of a
  * client, giving its VMs' resources back to their servers. Running
- * reservations and VM types are kept. Takes the Data Center lock itself.
+ * reservations and VM types are kept, but their client_pid is set to 0 so
+ * no SIGUSR1 is sent to a client that already left. Takes the Data Center
+ * lock itself.
  *
  * @param dc Pointer to a Data Center.
- * @param client_id Id of the client whose pending reservations are removed.
+ * @param client_id Id of the client whose reservations are handled.
+ * @param client_pid PID of that client's process.
  */
-void datacenter_remove_client_reservations(DataCenter *dc, unsigned int client_id);
-
+void datacenter_remove_client_reservations(DataCenter *dc, unsigned int client_id, pid_t client_pid);
 /**
  * Lists the current state of the Data Center.
  *

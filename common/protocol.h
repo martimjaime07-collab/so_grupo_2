@@ -15,7 +15,7 @@
 #define RESERVE_TIMEOUT_SIZE (sizeof(unsigned int))
 #define RUN_REQ_SIZE (sizeof(char) + MAX_STRING_SIZE)
 #define LIST_RESP_FIXED_SIZE (sizeof(char) + sizeof(size_t))
-#define LIST_ENTRY_SIZE (MAX_VM_ID_STRING + MAX_STRING_SIZE + sizeof(int) + sizeof(size_t) + sizeof(char))
+#define LIST_ENTRY_SIZE (MAX_VM_ID_STRING + MAX_STRING_SIZE + sizeof(unsigned int) + sizeof(size_t) + sizeof(char))
 #define RESULT_SIZE (sizeof(char))
 
 #define NO_TIMEOUT UINT_MAX 

@@ -12,6 +12,12 @@
 #include <limits.h>
 
 void run_commands(int);
+static volatile sig_atomic_t timeout_received = 0;
+
+static void sigusr1_handler(int sinal) {
+    (void) sinal;
+    timeout_received = 1;
+}
 
 int main(int argc, char **argv){
     if (argc != 5 && argc != 6) {
@@ -42,12 +48,23 @@ int main(int argc, char **argv){
     }
 
     size_t parsed_long;
-    if(parse_size_t_arg(argv[1], &parsed_long || parsed_long < UNI_MAX)) {
-        fprintf(stderr, "client_id must be a number. Got: %s instead.\n", argv[1]);
+
+    if (parse_size_t_arg(argv[1], &parsed_long) != 0 || parsed_long > UINT_MAX) {
+        fprintf(stderr, "client_id must be a number between 0 and %u. Got: %s instead.\n", UINT_MAX, argv[1]);
         return 1;
     }
     client_id = (unsigned int) parsed_long;
-    
+
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = sigusr1_handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    if (sigaction(SIGUSR1, &sa, NULL) == -1) {
+        perror("Failed to install SIGUSR1 handler");
+        return 1;
+    }
+
     if (cloudIst_connect(req_pipe_path, resp_pipe_path, register_pipe_path, client_id)) {
         return 1;
     }
@@ -55,6 +72,11 @@ int main(int argc, char **argv){
     run_commands(input_fd);
 
     int ret = 0;
+
+    if (timeout_received) {
+        fprintf(stderr, "Reservation terminated by the server: TIMEOUT exceeded.\n");
+        ret = 1;
+    }
 
     if (cloudIst_disconnect() != 0)
         ret = 1;
@@ -80,8 +102,15 @@ void run_commands(int fd) {
             fflush(stdout);
         }
 
+        if (timeout_received)
+            break;
+
         ParsedCommand cmd = {0};
         parse_cmd(fd, &cmd);
+
+        // The signal may have interrupted the read of the command.
+        if (timeout_received)
+            break;
 
         if (cmd.type == EOC)
             break;
@@ -93,5 +122,8 @@ void run_commands(int fd) {
            //EOC and CMD_INVALID should not be passed to send_command
            break;
         }
+
+        if (timeout_received)
+            break;
     }
 }

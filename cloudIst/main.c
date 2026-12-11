@@ -81,7 +81,7 @@ int main(int argc, char **argv){
     sigaddset(&alarm_set, SIGALRM);
     int err = pthread_sigmask(SIG_BLOCK, &alarm_set, NULL);
     if ( err != 0){
-        fprintf(stderr, "%s\n", strerror(err));
+        fprintf(stderr, "Failed to block SIGALRM: %s\n", strerror(err));
         return 1;
     }
 

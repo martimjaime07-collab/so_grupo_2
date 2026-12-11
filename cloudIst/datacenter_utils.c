@@ -11,6 +11,7 @@
 #include <errno.h>
 #include <stdbool.h>
 #include <pthread.h>
+#include <signal.h>
 
 VMType *VMType_exists(DataCenter *dc, const char* type_id){
 	for(size_t i = 0; i < dc->num_vm_types; i++){
@@ -338,7 +339,7 @@ void reservation_destroy(DataCenter *dc, Reservation *reservation) {
 	}
 	if (reservation->client_pid > 0 && reservation->timeout_state != TIMEOUT_STATE_NONE) {
         if (kill(reservation->client_pid, SIGUSR1) == -1 && errno != ESRCH) {
-            perror("kill client SIGUSR1");
+            perror("Failed to send SIGUSR1 to client");
         }
     }
 
@@ -435,6 +436,15 @@ void spawn_vm_child(DataCenter *dc, VM *vm, const char *vm_dir) {
 		_exit(1);
 	}
 	close(null_fd);
+	struct sigaction sa;
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = SIG_DFL;
+	sigemptyset(&sa.sa_mask);
+	sigaction(SIGPIPE, &sa, NULL);
+
+	sigset_t empty_set;
+	sigemptyset(&empty_set);
+	sigprocmask(SIG_SETMASK, &empty_set, NULL);
 	char *arg[2];
 	arg[0] = exec_path;
 	arg[1] = NULL;

@@ -21,7 +21,7 @@ extern size_t datacenter_list(DataCenter *dc, VMListEntry *entries, size_t max_e
 
 /* Deletes the client's reservations that are NOT running (returns their
  * resources, frees their VMs). Keeps running reservations and VM types. */
-extern void datacenter_remove_client_reservations(DataCenter *dc, int client_id);
+extern void datacenter_remove_client_reservations(DataCenter *dc, unsigned int client_id, pid_t client_pid);
 
 /* ------------------------------------------------------------------ */
 /* Field-by-field (de)serialization helpers.                          */
@@ -125,7 +125,7 @@ static int handle_reserve(DataCenter *dc, const ConnectRequest *req,
 
         memcpy(reservation.id, reservation_id, sizeof(reservation.id));
         reservation.items_count = items_count;
-        reservation.client_id = (int)req->client_id;
+        reservation.client_id = req->client_id;
         reservation.client_pid = req->client_pid;
         reservation.timeout = timeout;
 
@@ -189,7 +189,7 @@ static int handle_list(DataCenter *dc, int resp_fd) {
     for (size_t i = 0; i < count; i++) {
         put(out, &off, entries[i].vm_id, MAX_VM_ID_STRING);
         put(out, &off, entries[i].vm_type_id, MAX_STRING_SIZE);
-        put(out, &off, &entries[i].client_id, sizeof(int));
+        put(out, &off, &entries[i].client_id, sizeof(unsigned int));
         put(out, &off, &entries[i].server_id, sizeof(size_t));
         put(out, &off, &entries[i].vm_state, sizeof(char));
     }
@@ -292,5 +292,5 @@ done:
 
     /* Free what this client left behind: pending reservations go away,
      * running ones (and VM types) stay. */
-    datacenter_remove_client_reservations(dc, (int)req->client_id);
+    datacenter_remove_client_reservations(dc, req->client_id, req->client_pid);
 }

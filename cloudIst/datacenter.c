@@ -152,10 +152,10 @@ static void* datacenter_timeout_thread(void * vigil){
 
   struct itimerval timer;
   memset(&timer, 0, sizeof(timer));
-  timer->it_value.tv_sec = 0; 
-  timer->it_value.tv_usec = 100000;
-  timer->it_interval.tv_sec = 0; 
-  timer->it_interval.tv_usec = 100000;
+  timer.it_value.tv_sec = 0;
+  timer.it_value.tv_usec = 100000;
+  timer.it_interval.tv_sec = 0;
+  timer.it_interval.tv_usec = 100000;
   if (setitimer(ITIMER_REAL, &timer, NULL) !=0 ){
     perror("Failed to start timeout timer");
     return NULL;
@@ -165,7 +165,7 @@ static void* datacenter_timeout_thread(void * vigil){
     pause();
     pthread_mutex_lock(&dc->lock);
     if(dc->running == 0) {
-      thread_mutex_unlock(&dc->lock);
+      pthread_mutex_unlock(&dc->lock);
       break;}
     if (alarm_received == 1) {
       alarm_received = 0;
@@ -218,6 +218,18 @@ int datacenter_init(DataCenter *dc) {
     return 1;
   }
 
+  init_error = pthread_create(&dc->timeout_tid, NULL, datacenter_timeout_thread, (void*) dc);
+  if (init_error != 0) {
+    fprintf(stderr, "Failed to create timeout thread: %s\n",
+            strerror(init_error));
+    pthread_mutex_lock(&dc->lock);
+    dc->running = 0;
+    pthread_mutex_unlock(&dc->lock);
+    pthread_join(dc->waiter_tid, NULL);
+    pthread_mutex_destroy(&dc->lock);
+    return 1;
+  }
+
   return 0;
 }
 
@@ -228,6 +240,7 @@ void datacenter_destroy(DataCenter *dc) {
   pthread_mutex_unlock(&dc->lock);
 
   pthread_join(dc->waiter_tid, NULL);
+  pthread_join(dc->timeout_tid, NULL);
 
   for (size_t i = 0; i < dc->num_servers; i++) {
     for(size_t j = 0; j < dc->servers[i].num_hosted_vms; j++){
@@ -354,7 +367,7 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
 
 
 
-void datacenter_remove_client_reservations(DataCenter *dc, int client_id) {
+void datacenter_remove_client_reservations(DataCenter *dc, unsigned int client_id, pid_t client_pid) {
   pthread_mutex_lock(&dc->lock);
 
   // Go backwards: reservation_destroy() shifts the following reservations
@@ -366,7 +379,15 @@ void datacenter_remove_client_reservations(DataCenter *dc, int client_id) {
 
     // Only pending reservations of this client are removed; running ones
     // keep their VMs running after the client leaves.
-    if (res->client_id != client_id || res->state != RES_STATE_PENDING)
+    if (res->client_id != client_id || res->client_pid != client_pid)
+      continue;
+
+    if (res->state == RES_STATE_RUNNING) {
+      res->client_pid = 0;
+      continue;
+    }
+
+    if (res->state != RES_STATE_PENDING)
       continue;
 
     for (size_t k = 0; k < res->num_vms; k++) {
@@ -431,4 +452,3 @@ size_t datacenter_list(DataCenter *dc, VMListEntry *entries, size_t max_entries)
 
   return contador;
 }
-

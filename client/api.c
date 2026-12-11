@@ -146,7 +146,7 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = SIG_IGN;
     sigemptyset(&sa.sa_mask);
-    action(SIGPIPE, &sa, NULL);
+    sigaction(SIGPIPE, &sa, NULL);
 
     /* 1. Create our two FIFOs (remove leftovers from a previous run first). */
     strncpy(req_path, req_pipe_path, sizeof(req_path) - 1);
@@ -341,14 +341,14 @@ int cloudIst_list_vms() {
 
         char vm_id[MAX_VM_ID_STRING];
         char vm_type_id[MAX_STRING_SIZE];
-        int client_id;
+        unsigned int client_id;
         size_t server_id;
         char vm_state;
 
         off = 0;
         get_str(entry, &off, vm_id, MAX_VM_ID_STRING);
         get_str(entry, &off, vm_type_id, MAX_STRING_SIZE);
-        get(entry, &off, &client_id, sizeof(int));
+        get(entry, &off, &client_id, sizeof(unsigned int));
         get(entry, &off, &server_id, sizeof(size_t));
         get(entry, &off, &vm_state, sizeof(char));
 
